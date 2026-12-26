@@ -1,0 +1,29 @@
+# Copy this file to .github/workflows/github-alerts.yml on the default branch
+# of any repo that should send WhatsApp alerts, then edit the settings below.
+# Guide: https://github.com/willwwh/claude-whatsapp/blob/main/docs/github-alerts.md
+name: GitHub alerts
+
+on:
+  issues:
+    types: [opened, assigned]
+  issue_comment:
+    types: [created]
+  # Runs for pull requests from forks too. Safe here because no code from the
+  # pull request is ever checked out or run.
+  pull_request_target:
+    types: [opened, assigned, review_requested]
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  alerts:
+    uses: willwwh/claude-whatsapp/.github/workflows/github-alerts.yml@main
+    with:
+      # GitHub usernames to alert, separated by commas. Empty means anyone.
+      members: ''
+      # Remove the ones you don't want.
+      alerts: mention, assign, review_request

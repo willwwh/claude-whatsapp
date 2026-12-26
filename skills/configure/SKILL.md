@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(sleep *)
   - Bash(cat *)
   - Bash(node *)
+  - Bash(gh auth status *)
   - Bash(npm install *)
   - Read
   - AskUserQuestion
@@ -317,6 +318,30 @@ Read `$STATE_DIR/config.json`, update `documentThreshold` and/or `documentFormat
 
 1. Find `STATE_DIR` as above, read `$STATE_DIR/config.json`, set `audioTranscription` to `false`, write it back.
 2. Tell the user: "Audio transcription disabled. Voice messages will arrive as [Voice message received]."
+
+### `github-alerts` — send GitHub mentions, assignments and review requests to WhatsApp
+
+Full guide: `docs/github-alerts.md` in the plugin folder. The settings live in `$STATE_DIR/github-alerts.json`:
+
+```json
+{
+  "members": { "<github-username>": "+<phone with country code>" },
+  "repos": {
+    "<owner>/<repo>": { "sendTo": "direct" },
+    "<owner>/<other-repo>": { "sendTo": { "group": "<invite link, or ID ending in @g.us>" } }
+  }
+}
+```
+
+1. Find `STATE_DIR` as above and read `github-alerts.json` if it exists. Keep every entry the user didn't ask to change.
+2. Ask the user for what is missing: the repo as `owner/name`, and whether alerts go to each person directly or to one group.
+   - **Direct:** ask for each member's GitHub username and phone number with country code.
+   - **Group:** ask the user to paste that group's invite link (WhatsApp > the group > Invite via link) or its ID. NEVER list, search or guess the user's groups to find it: don't call `list_chats` or read `recent-groups.json` for this. The linked number must already be in the group.
+3. Write it back with the same Bash flow as `config.json`, with `github-alerts.json` as the file name.
+4. Run `gh auth status`. If the GitHub CLI is missing or signed out, tell the user to run `gh auth login`, or to set `GITHUB_ALERTS_TOKEN` before launching Claude Code.
+5. Tell the user that the repo also needs the caller workflow: copy `examples/github-alerts-caller.yml` to `.github/workflows/github-alerts.yml` on its default branch. Changes to the settings apply within a minute, without a restart.
+
+- `github-alerts off` — delete `$STATE_DIR/github-alerts.json`.
 
 ### `status` — check connection only
 

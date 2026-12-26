@@ -1,0 +1,120 @@
+# Shared workflow: turns a GitHub mention, assignment or review request into a
+# small record that the WhatsApp plugin picks up and sends as a bare link.
+#
+# Do not copy this file into other repos. Copy examples/github-alerts-caller.yml
+# instead; it calls this one. Setup guide: docs/github-alerts.md
+#
+# The record is an empty-bodied artifact whose NAME carries everything:
+#   wa-alert.v1.<issues|pull>.<number>.<anchor|top>.<login>[+<login>...]
+# No titles, text, phone numbers or WhatsApp credentials ever reach GitHub.
+name: GitHub alerts (shared)
+
+on:
+  workflow_call:
+    inputs:
+      members:
+        description: GitHub usernames to alert, separated by commas or spaces. Empty means anyone.
+        type: string
+        default: ''
+      alerts:
+        description: Which events alert. Any of mention, assign, review_request.
+        type: string
+        default: mention, assign, review_request
+      retention-days:
+        description: How long an alert waits for the plugin to come online.
+        type: number
+        default: 7
+
+# Never checks out code and needs no access to the repo.
+permissions: {}
+
+jobs:
+  record:
+    # Cheap filter so that ordinary comments don't start a machine.
+    if: >-
+      contains(fromJSON('["assigned","review_requested"]'), github.event.action)
+      || contains(github.event.comment.body, '@')
+      || contains(github.event.review.body, '@')
+      || (github.event.action == 'opened'
+          && (contains(github.event.issue.body, '@') || contains(github.event.pull_request.body, '@')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Work out who to alert
+        id: alert
+        shell: node {0}
+        env:
+          MEMBERS: ${{ inputs.members }}
+          ALERTS: ${{ inputs.alerts }}
+        run: |
+          const fs = require('fs')
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+          const list = (s) => (s || '').toLowerCase().split(/[\s,]+/).map((x) => x.replace(/^@/, '')).filter(Boolean)
+          const members = new Set(list(process.env.MEMBERS))
+          const alerts = new Set(list(process.env.ALERTS))
+          for (const a of alerts) {
+            if (!['mention', 'assign', 'review_request'].includes(a)) {
+              console.log(`::error::Unknown value in "alerts": use mention, assign or review_request`)
+              process.exit(1)
+            }
+          }
+
+          // Usernames mentioned in text, ignoring code, emails and @org/team.
+          function mentioned(text) {
+            const prose = (text || '')
+              .replace(/<!--[\s\S]*?-->/g, ' ')
+              .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))/gm, ' ')
+              .replace(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g, ' ')
+            const re = /(?<![\w@/.`-])@([a-z\d](?:[a-z\d_]|-(?=[a-z\d])){0,38})(?![\w/-])/gi
+            return [...prose.matchAll(re)].map((m) => m[1])
+          }
+
+          const { action, issue, pull_request: pr, comment, review } = event
+          const item = issue || pr
+          let people = []
+          if (action === 'assigned') {
+            if (alerts.has('assign')) people = [event.assignee?.login]
+          } else if (action === 'review_requested') {
+            // Team requests carry requested_team and name no person.
+            if (alerts.has('review_request')) people = [event.requested_reviewer?.login]
+          } else if (alerts.has('mention') && ['opened', 'created', 'submitted'].includes(action)) {
+            people = mentioned((comment || review || item)?.body)
+          }
+
+          const sender = (event.sender?.login || '').toLowerCase()
+          people = [...new Set(people.filter(Boolean).map((p) => p.toLowerCase()))]
+            .filter((p) => /^[a-z\d][a-z\d_-]*$/.test(p)) // drops bots such as name[bot]
+            .filter((p) => p !== sender) // like GitHub, don't alert people about themselves
+            .filter((p) => !members.size || members.has(p))
+
+          if (!item || !people.length) {
+            console.log('Nobody to alert.')
+            process.exit(0)
+          }
+
+          const kind = pr || issue?.pull_request ? 'pull' : 'issues'
+          const anchor = review ? `pullrequestreview-${review.id}`
+            : comment ? (pr ? `discussion_r${comment.id}` : `issuecomment-${comment.id}`)
+            : 'top'
+          let name = `wa-alert.v1.${kind}.${item.number}.${anchor}.${people[0]}`
+          let count = 1
+          for (const p of people.slice(1)) {
+            if (name.length + p.length + 1 > 200) break
+            name += `+${p}`
+            count++
+          }
+          if (count < people.length) {
+            console.log(`::warning::Too many people in one event: alerting the first ${count} of ${people.length}`)
+          }
+          fs.writeFileSync('wa-alert.txt', 'See the artifact name.\n')
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `name=${name}\n`)
+          console.log(`Recorded an alert for ${count} member(s).`)
+
+      - name: Leave the alert for the WhatsApp plugin
+        if: steps.alert.outputs.name != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.alert.outputs.name }}
+          path: wa-alert.txt
+          retention-days: ${{ inputs.retention-days }}
+          overwrite: true

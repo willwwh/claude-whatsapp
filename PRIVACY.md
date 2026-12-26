@@ -22,6 +22,7 @@ Typical local artifacts:
 - `messages.db` — local SQLite database with FTS5 index over inbound and outbound messages, used to back the `search_messages`, `fetch_history`, and `export_chat` MCP tools. Created with `0600` perms.
 - `access.json` — DM and group access control configuration (allowlist, pending pairings, group settings).
 - `config.json` — plugin configuration (audio transcription, reply shaping, pairing phone, etc.).
+- `github-alerts.json` and `github-alerts-state.json` — optional GitHub alert settings (GitHub usernames, phone numbers, group links) and what was already sent.
 - `recent-groups.json` — discovered unknown WhatsApp groups awaiting allow/deny.
 - `status.json` — current connection state.
 - `logs/system.log` and `logs/conversations/*.{jsonl,md}` — local server log and per-day conversation transcripts.
@@ -61,6 +62,7 @@ The plugin can integrate with additional services, but **only when the user expl
 | Local voice transcription (default) | Hugging Face (model download) | First voice message after `/whatsapp:configure audio <lang>` while `audioProvider` is `"local"` | None at runtime; the Whisper model file is downloaded once from Hugging Face's CDN, then cached locally and used offline. The audio itself never leaves the machine. |
 | Cloud voice transcription — Groq (opt-in) | Groq (`api.groq.com`) | Each inbound voice note while `audioProvider` is `"groq"` and `GROQ_API_KEY` is set | The raw OGG/Opus audio file (typically a few KB to ~1 MB per voice note) is uploaded to Groq's `/audio/transcriptions` endpoint along with the configured language code. The transcript is returned in the response. Audio handling on the Groq side is governed by [Groq's privacy policy](https://groq.com/privacy). |
 | Cloud voice transcription — OpenAI (opt-in) | OpenAI (`api.openai.com`) | Each inbound voice note while `audioProvider` is `"openai"` and `OPENAI_API_KEY` is set | Same as above against OpenAI's `/audio/transcriptions` endpoint with the `whisper-1` model. Governed by [OpenAI's privacy policy](https://openai.com/policies/privacy-policy). |
+| GitHub alerts (opt-in) | GitHub (`api.github.com`) | Once a minute while `github-alerts.json` lists a repo | The names of the listed repos and your GitHub token. No phone numbers or WhatsApp data. |
 | Permission relay | Claude Code (host process) | When Claude Code emits a `permission_request` notification | The plugin relays the prompt to the user's allowlisted DM contacts via WhatsApp. The decision (`allow` / `deny`) is sent back to Claude Code locally. |
 
 The cloud transcription providers are strictly opt-in: the default is `"local"` and the user must explicitly run `/whatsapp:configure audio provider groq` (or `openai`) and set the matching API key in their shell environment for any audio to be uploaded. Speech-to-text otherwise runs locally via the bundled `@huggingface/transformers` runtime against an ONNX-quantized Whisper model.
