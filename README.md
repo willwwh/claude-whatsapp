@@ -126,6 +126,7 @@ In-depth guides, each with worked examples end-to-end. The README is the at-a-gl
 - **[docs/tools.md](docs/tools.md)** — per-tool reference (`reply`, `react`, `search_messages`, `fetch_history`, …) with natural-language examples and pitfalls.
 - **[docs/permission-relay.md](docs/permission-relay.md)** — how Claude Code's permission prompts reach your phone, how to respond from text or reaction.
 - **[docs/media-voice.md](docs/media-voice.md)** — inbound media runtime: layout, the 50 MB cap, the `inbox/` sandbox, voice transcription end-to-end, stickers / locations / contacts.
+- **[docs/github-alerts.md](docs/github-alerts.md)** — WhatsApp links for GitHub mentions, assignments and review requests, to people or to one group.
 - **[docs/search-export.md](docs/search-export.md)** — full-text search, FTS5 query matrix, `fetch_history` flow, export formats.
 
 **Operations & integration**

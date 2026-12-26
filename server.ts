@@ -51,6 +51,7 @@ import {
 import { writeInboundMarker } from './marker.js'
 import { writeRequestEnvelope } from './envelope.js'
 import { buildChannelMeta } from './channel-meta.js'
+import { createGithubAlerts } from './github-alerts.js'
 import { permissionApprovers, canApprovePermission, newGroupAutoRegistration, isOwnerDmCommandText, parseOwnerDmCommand, ownerDmMutationsActive } from './access-helpers.js'
 import {
   resolveContextForCall,
@@ -5042,6 +5043,37 @@ const ppidWatchdog: any = setInterval(() => {
   }
 }, 5000)
 if (typeof ppidWatchdog?.unref === 'function') ppidWatchdog.unref()
+
+// ---------------------------------------------------------------------------
+// GitHub alerts (optional: does nothing until github-alerts.json exists)
+// ---------------------------------------------------------------------------
+const GITHUB_ALERTS_POLL_MS = 60_000
+let ghCliToken: string | null = null
+
+// GITHUB_ALERTS_TOKEN wins; otherwise borrow the GitHub CLI's sign-in, so most
+// users never have to create or store a token.
+function githubAlertsToken(refresh: boolean): string | null {
+  if (process.env.GITHUB_ALERTS_TOKEN) return process.env.GITHUB_ALERTS_TOKEN
+  if (refresh || !ghCliToken) {
+    const res = spawnSync('gh', ['auth', 'token'], { encoding: 'utf8', timeout: 5_000, windowsHide: true })
+    ghCliToken = (res.status === 0 && res.stdout.trim()) || null
+  }
+  return ghCliToken
+}
+
+const githubAlerts = createGithubAlerts({
+  configFile: path.join(CHANNEL_DIR, 'github-alerts.json'),
+  stateFile: path.join(CHANNEL_DIR, 'github-alerts-state.json'),
+  isConnected: () => !shuttingDown && !!sock?.user && !!(sock as any).ws?.isOpen,
+  // linkPreview: null keeps WhatsApp from adding the page's title and text.
+  send: (jid, text) => sock!.sendMessage(jid, { text, linkPreview: null }),
+  // Looks up only the group behind this invite. Never lists groups or joins one.
+  resolveInvite: async (code) => (await sock!.groupGetInviteInfo(code)).id,
+  getToken: githubAlertsToken,
+  log: syslog,
+})
+const githubAlertsTimer: any = setInterval(() => { void githubAlerts.poll() }, GITHUB_ALERTS_POLL_MS)
+if (typeof githubAlertsTimer?.unref === 'function') githubAlertsTimer.unref()
 
 // ---------------------------------------------------------------------------
 // Start

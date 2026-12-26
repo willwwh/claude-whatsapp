@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.22.0] — 2026-12-26
+
+### Changes
+
+- GitHub alerts: a shared, reusable workflow plus a small caller file per repo send a WhatsApp message with only the link when someone is mentioned, assigned or asked for a review. Alerts go to each person or to one named group. Off until `github-alerts.json` exists. See [docs/github-alerts.md](docs/github-alerts.md).
+
 ## [1.21.1] — 2026-07-29
 
 ### Why this release matters
